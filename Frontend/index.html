@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simple To-Do App</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        background-color: #e79696;
+      }
+
+      .todo-container {
+        max-width: 500px;
+        width: 100%;
+        margin: 40px auto;
+        padding: 20px;
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      }
+
+      .task-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      .task-row .form-control {
+        min-width: 0;
+        flex: 1 1 170px;
+      }
+
+      .task-row .form-check {
+        flex: 0 0 auto;
+        align-self: center;
+      }
+
+      .task-row .form-check-label {
+        white-space: nowrap;
+      }
+
+      .task-row .btn {
+        flex: 0 0 auto;
+        min-width: 100px;
+      }
+
+      .todo-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 16px;
+        border-bottom: 1px solid #eee;
+        gap: 12px;
+        border-radius: 10px;
+        background: #fff;
+        box-shadow: 0 1px 5px rgba(0, 0, 0, 0.04);
+      }
+
+      .todo-item.today {
+        border-left: 5px solid #ffc107;
+        background: linear-gradient(135deg, #fff8e1 0%, #fff1bf 100%);
+      }
+
+      .todo-item:last-child {
+        border-bottom: none;
+      }
+
+      .todo-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .todo-actions button {
+        margin-left: 0;
+      }
+
+      .todo-text {
+        flex: 1 1 220px;
+        min-width: 0;
+      }
+
+      .edit-input {
+        width: 100%;
+      }
+
+      @keyframes slideIn {
+        from {
+          opacity: 0;
+          transform: translateX(-10px);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      @keyframes pulse {
+        0%, 100% {
+          transform: scale(1);
+        }
+        50% {
+          transform: scale(1.02);
+        }
+      }
+
+      .todo-item.completed {
+        background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
+        padding: 12px;
+        border-radius: 8px;
+        animation: slideIn 0.4s ease-out;
+        border-left: 5px solid #28a745;
+      }
+
+      .todo-text.completed {
+        color: #155724;
+        animation: pulse 0.6s ease-in-out;
+      }
+
+      .todo-actions.completed {
+        display: flex;
+        gap: 5px;
+      }
+
+      @media (max-width: 768px) {
+        .todo-container {
+          margin: 24px 16px;
+          padding: 18px;
+        }
+
+        .task-row {
+          flex-direction: column;
+        }
+
+        .task-row .form-control,
+        .task-row .btn {
+          width: 100%;
+        }
+      }
+
+      @media (max-width: 575px) {
+        body {
+          background-color: #f8d7da;
+        }
+
+        .todo-container {
+          margin: 16px 10px;
+          padding: 16px;
+        }
+
+        .todo-item {
+          flex-direction: column;
+          align-items: stretch;
+          padding: 14px;
+        }
+
+        .todo-text {
+          margin-bottom: 12px;
+        }
+
+        .todo-actions {
+          justify-content: space-between;
+          width: 100%;
+        }
+
+        .todo-actions button {
+          flex: 1 1 100%;
+          width: 100%;
+        }
+
+        .todo-actions button:not(:last-child) {
+          margin-bottom: 8px;
+        }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="todo-container">
+      <h3 class="text-center mb-4">To-Do List</h3>
+      <div id="task-of-day-banner" class="alert alert-warning d-none" role="alert"></div>
+      <div class="task-row mb-3">
+        <input
+          id="todo-input"
+          type="text"
+          class="form-control"
+          placeholder="Enter a task"
+        />
+        <input
+          id="todo-description-input"
+          type="text"
+          class="form-control"
+          placeholder="Enter a task description"
+        />
+        <input
+          id="todo-due-input"
+          type="date"
+          class="form-control"
+          placeholder="Due date"
+        />
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" id="todo-taskofday-checkbox" />
+          <label class="form-check-label" for="todo-taskofday-checkbox">Task of day</label>
+        </div>
+        <button class="btn btn-primary" onclick="addTodo()">Add</button>
+      </div>
+      <ul id="todo-list" class="list-unstyled"></ul>
+    </div>
+
+    <script>
+      let todos = [];
+      let notifiedTaskOfDay = false;
+
+      document.addEventListener("DOMContentLoaded", async () => {
+        requestNotificationPermission();
+        const data = await fetch("http://localhost:3000", {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+          },
+        });
+        const originalformatdata = await data.json();
+        console.log("Data from backend", originalformatdata);
+
+        todos = originalformatdata.map((item) => {
+          const dueDateValue = item.dueDate
+            ? typeof item.dueDate === "string"
+              ? item.dueDate
+              : item.dueDate.toISOString().split("T")[0]
+            : "";
+          return {
+            id: item.id,
+            text: item.taskname,
+            description: item.itemdescription,
+            dueDate: dueDateValue,
+            taskOfDay: item.taskOfDay ? true : false,
+            editing: false,
+            completed: item.completed || false,
+          };
+        });
+        renderTodos();
+      });
+
+      function updateTaskOfDayBanner() {
+        const banner = document.getElementById("task-of-day-banner");
+        const todayTask = todos.find((todo) => todo.taskOfDay);
+        if (todayTask) {
+          banner.textContent = `Today's task: ${todayTask.text}${todayTask.description ? ` — ${todayTask.description}` : ''}`;
+          banner.classList.remove("d-none");
+          notifyTaskOfDay(todayTask);
+        } else {
+          banner.classList.add("d-none");
+        }
+      }
+
+      function requestNotificationPermission() {
+        if (!("Notification" in window)) {
+          return;
+        }
+        if (Notification.permission === "default") {
+          Notification.requestPermission();
+        }
+      }
+
+      function notifyTaskOfDay(task) {
+        if (notifiedTaskOfDay) {
+          return;
+        }
+        if (!("Notification" in window)) {
+          return;
+        }
+        if (Notification.permission !== "granted") {
+          return;
+        }
+        const body = task.description ? `${task.description}` : "You have a task today.";
+        new Notification("Task of the Day", {
+          body: `${task.text}: ${body}`,
+        });
+        notifiedTaskOfDay = true;
+      }
+
+      function renderTodos() {
+        const list = document.getElementById("todo-list");
+        list.innerHTML = "";
+        todos.forEach((todo, index) => {
+          const li = document.createElement("li");
+          li.className = `todo-item${todo.completed ? " completed" : ""}${todo.taskOfDay ? " today" : ""}`;
+
+          if (todo.editing) {
+            li.innerHTML = `
+                  <div class="flex-grow-1">
+                    <input class="form-control edit-input mb-2" type="text" id="edit-task-${index}" value="${todo.text}" placeholder="Task" />
+                    <input class="form-control edit-input mb-2" type="text" id="edit-desc-${index}" value="${todo.description}" placeholder="Description" />
+                    <input class="form-control edit-input mb-2" type="date" id="edit-due-${index}" value="${todo.dueDate}" />
+                    <div class="form-check">
+                      <input class="form-check-input" type="checkbox" id="edit-taskofday-${index}" ${todo.taskOfDay ? "checked" : ""} />
+                      <label class="form-check-label" for="edit-taskofday-${index}">Task of day</label>
+                    </div>
+                  </div>
+                  <div class="todo-actions">
+                    <button class="btn btn-success btn-sm" onclick="saveTodo(${index}, ${todo.id})">Save</button>
+                    <button class="btn btn-secondary btn-sm" onclick="cancelEdit(${index})">Cancel</button>
+                  </div>
+                `;
+          } else {
+            const checkMark = todo.completed ? "✓" : "";
+            const taskOfDayBadge = todo.taskOfDay ? `<span class="badge bg-warning text-dark ms-2">Today</span>` : "";
+            const dueDateLabel = todo.dueDate ? `<p class="mb-0 text-secondary small">Due: ${todo.dueDate}</p>` : "";
+            const descriptionText = todo.description ? `<p class="mb-0 text-muted small">${todo.description}</p>` : "";
+
+            if (todo.completed) {
+              li.innerHTML = `
+                    <div class="todo-text">
+                      <strong>${todo.text} ${checkMark}${taskOfDayBadge}</strong>
+                      ${descriptionText}
+                      ${dueDateLabel}
+                    </div>
+                    <div class="todo-actions">
+                      <button class="btn btn-sm btn-info" onclick="completeTodo(${index}, ${todo.id})">Undo</button>
+                      <button class="btn btn-sm btn-outline-warning" onclick="setTaskOfDay(${index}, ${todo.id}, ${todo.taskOfDay ? 0 : 1})">${todo.taskOfDay ? "Clear today" : "Task of day"}</button>
+                    </div>
+                  `;
+            } else {
+              li.innerHTML = `
+                    <div class="todo-text">
+                      <strong>${todo.text}${taskOfDayBadge}</strong>
+                      ${descriptionText}
+                      ${dueDateLabel}
+                    </div>
+                    <div class="todo-actions">
+                      <button class="btn btn-sm btn-success" onclick="completeTodo(${index}, ${todo.id})">Complete</button>
+                      <button class="btn btn-sm btn-outline-warning" onclick="setTaskOfDay(${index}, ${todo.id}, ${todo.taskOfDay ? 0 : 1})">${todo.taskOfDay ? "Clear today" : "Task of day"}</button>
+                      <button class="btn btn-sm btn-warning" onclick="editTodo(${index})">Edit</button>
+                      <button class="btn btn-sm btn-danger" onclick="deleteTodo(${index})">Delete</button>
+                    </div>
+                  `;
+            }
+          }
+          list.appendChild(li);
+        });
+        updateTaskOfDayBanner();
+      }
+
+      function addTodo() {
+        const taskInput = document.getElementById("todo-input");
+        const descriptionInput = document.getElementById("todo-description-input");
+        const dueInput = document.getElementById("todo-due-input");
+        const taskOfDayCheckbox = document.getElementById("todo-taskofday-checkbox");
+        const taskname = taskInput.value.trim();
+        const itemdescription = descriptionInput.value.trim();
+        const dueDate = dueInput.value;
+        const taskOfDay = taskOfDayCheckbox.checked;
+
+        if (!taskname) {
+          alert("Please enter a task");
+          return;
+        }
+
+        fetch("http://localhost:3000/add-item", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ taskname, itemdescription, dueDate, taskOfDay }),
+        })
+          .then((res) => res.text())
+          .then((data) => {
+            console.log(data);
+            taskInput.value = "";
+            descriptionInput.value = "";
+            dueInput.value = "";
+            taskOfDayCheckbox.checked = false;
+            location.reload();
+          })
+          .catch((err) => console.error("Error:", err));
+      }
+
+      function deleteTodo(index) {
+        const todoId = todos[index].id;
+        fetch("http://localhost:3000/delete-item", {
+          method: "DELETE",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id: todoId }),
+        })
+          .then((res) => res.text())
+          .then(() => {
+            todos.splice(index, 1);
+            renderTodos();
+          })
+          .catch((err) => console.error("Error:", err));
+      }
+
+      function editTodo(index) {
+        todos[index].editing = true;
+        renderTodos();
+      }
+
+      function cancelEdit(index) {
+        todos[index].editing = false;
+        renderTodos();
+      }
+
+      function saveTodo(index, id) {
+        const taskInput = document.getElementById(`edit-task-${index}`);
+        const descriptionInput = document.getElementById(`edit-desc-${index}`);
+        const dueInput = document.getElementById(`edit-due-${index}`);
+        const taskOfDayCheckbox = document.getElementById(`edit-taskofday-${index}`);
+        const text = taskInput.value.trim();
+        const itemdescription = descriptionInput.value.trim();
+        const dueDate = dueInput.value;
+        const taskOfDay = taskOfDayCheckbox.checked;
+
+        fetch("http://localhost:3000/edit-item", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id, taskname: text, itemdescription, dueDate, taskOfDay }),
+        })
+          .then((res) => res.text())
+          .then(() => {
+            todos[index].text = text;
+            todos[index].description = itemdescription;
+            todos[index].dueDate = dueDate;
+            todos[index].taskOfDay = taskOfDay;
+            todos[index].editing = false;
+            renderTodos();
+          })
+          .catch((err) => console.error("Error:", err));
+      }
+
+      function completeTodo(index, id) {
+        const isCompleted = !todos[index].completed;
+        fetch("http://localhost:3000/complete-item", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id, completed: isCompleted }),
+        })
+          .then((res) => res.text())
+          .then(() => {
+            todos[index].completed = isCompleted;
+            renderTodos();
+          })
+          .catch((err) => console.error("Error:", err));
+      }
+
+      function setTaskOfDay(index, id, taskOfDay) {
+        fetch("http://localhost:3000/task-of-day", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ id, taskOfDay }),
+        })
+          .then((res) => res.text())
+          .then(() => {
+            todos = todos.map((todo, idx) => ({
+              ...todo,
+              taskOfDay: idx === index ? Boolean(taskOfDay) : false,
+            }));
+            renderTodos();
+          })
+          .catch((err) => console.error("Error:", err));
+      }
+    </script>
+  </body>
+</html>
